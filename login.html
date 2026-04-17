@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>CareChakra Login</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+<script src="supabaseClient.js"></script>
+<script src="auth.js"></script>
+
+<script src="https://cdn.tailwindcss.com"></script>
+
+<style>
+body {
+  transition: 0.4s;
+}
+.glass {
+  backdrop-filter: blur(25px);
+  background: rgba(255,255,255,0.15);
+}
+input {
+  outline: none;
+}
+</style>
+</head>
+
+<body class="flex items-center justify-center h-screen">
+
+<div class="glass p-10 rounded-2xl shadow-2xl w-[370px] text-white text-center">
+
+  <h2 id="title" class="text-2xl font-bold mb-6">Login</h2>
+
+  <!-- EXISTING DROPDOWN -->
+  <select id="hospital"
+    class="w-full p-3 mb-3 rounded text-black">
+    <option value="">Loading hospitals...</option>
+  </select>
+
+  <!-- 🔥 NGO INPUT (ONLY ADDITION) -->
+  <input id="ngoName" placeholder="Enter NGO Name"
+    class="w-full p-3 mb-3 rounded bg-white/30 placeholder-white hidden">
+
+  <input id="email" type="email" placeholder="Email"
+    class="w-full p-3 mb-3 rounded bg-white/30 placeholder-white">
+
+  <input id="password" type="password" placeholder="Password"
+    class="w-full p-3 mb-4 rounded bg-white/30 placeholder-white">
+
+  <p id="roleText" class="mb-4 text-sm opacity-80"></p>
+
+  <button onclick="signup(currentRole)"
+    class="w-full bg-green-400 text-black py-2 rounded mb-2 font-semibold hover:scale-105 transition">
+    Sign Up
+  </button>
+
+  <button onclick="login(currentRole)"
+    class="w-full bg-white text-black py-2 rounded font-semibold hover:scale-105 transition">
+    Login
+  </button>
+
+</div>
+
+<script>
+const params = new URLSearchParams(window.location.search);
+const role = params.get("role");
+
+let currentRole = role || "host";
+
+const title = document.getElementById("title");
+const roleText = document.getElementById("roleText");
+
+const roles = {
+  host: {
+    title: "Host Hospital Login",
+    bg: "linear-gradient(135deg,#7c3aed,#9333ea)"
+  },
+  receiver: {
+    title: "Receiver Login",
+    bg: "linear-gradient(135deg,#2563eb,#3b82f6)"
+  },
+  ngo: {
+    title: "NGO Login",
+    bg: "linear-gradient(135deg,#111827,#374151)"
+  },
+  pharmacy: {
+    title: "Pharmacy Login",
+    bg: "linear-gradient(135deg,#059669,#10b981)"
+  },
+  delivery: {
+    title: "Delivery Login",
+    bg: "linear-gradient(135deg,#ea580c,#f97316)"
+  }
+};
+
+const selected = roles[currentRole];
+
+document.body.style.background = selected.bg;
+title.innerText = selected.title;
+roleText.innerText = "Role: " + currentRole.toUpperCase();
+
+
+// 🔥 UPDATED LOAD FUNCTION (ONLY CHANGE)
+async function loadHospitals() {
+
+  const dropdown = document.getElementById("hospital");
+  const ngoInput = document.getElementById("ngoName");
+
+  // 👉 NGO → show textbox, hide dropdown
+  if (currentRole === "ngo") {
+    dropdown.classList.add("hidden");
+    ngoInput.classList.remove("hidden");
+    return;
+  }
+
+  let filterType = "hospital";
+
+  if (currentRole === "receiver") {
+    filterType = "clinic";
+  }
+
+  if (currentRole === "pharmacy") {
+    filterType = "pharmacy";
+  }
+
+  const { data, error } = await supabaseClient
+    .from('facilities')
+    .select('name')
+    .eq('type', filterType);
+
+  if (error) {
+    dropdown.innerHTML = "<option>Error loading</option>";
+    console.log(error);
+    return;
+  }
+
+  if (!data || data.length === 0) {
+    dropdown.innerHTML = "<option>No data found</option>";
+    return;
+  }
+
+  dropdown.innerHTML =
+    '<option value="">Select</option>' +
+    data.map(h =>
+      `<option value="${h.name}">${h.name}</option>`
+    ).join('');
+}
+
+window.onload = loadHospitals;
+</script>
+
+</body>
+</html>

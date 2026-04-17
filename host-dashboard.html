@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Host Dashboard</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<style>
+body {
+  background: linear-gradient(135deg,#7c3aed,#9333ea);
+}
+.glass {
+  backdrop-filter: blur(20px);
+  background: rgba(255,255,255,0.15);
+}
+</style>
+</head>
+
+<body class="text-white">
+
+<div class="flex h-screen">
+
+  <!-- MAP -->
+  <div id="map" class="w-1/2"></div>
+
+  <!-- RIGHT PANEL -->
+  <div class="w-1/2 p-8 space-y-6">
+
+    <h1 class="text-3xl font-bold">Host Dashboard</h1>
+
+    <input id="searchBox" placeholder="Search clinic..."
+      class="w-full p-2 rounded text-black mb-3">
+
+    <button onclick="searchClinic()"
+      class="bg-blue-400 text-black px-4 py-2 rounded w-full mb-3">
+      Search
+    </button>
+
+    <div class="flex gap-4">
+      <button onclick="showSection('view')" class="bg-white text-black px-4 py-2 rounded">View Inventory</button>
+      <button onclick="showSection('requests')" class="bg-yellow-400 text-black px-4 py-2 rounded">Requests</button>
+    </div>
+
+    <div id="viewSection" class="glass p-5 rounded-xl">
+      <h2 class="font-semibold mb-3">Your Inventory</h2>
+      <div id="inventoryList"></div>
+    </div>
+
+    <div id="requestSection" class="glass p-5 rounded-xl hidden">
+      <h2 class="font-semibold mb-3">Requests</h2>
+      <div id="requestList">
+        <p>No requests yet</p>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+<script src="./supabaseClient.js"></script>
+
+<script>
+const map = L.map('map').setView([15.3173, 75.7139], 6);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+let facilitiesData = [];
+
+async function loadFacilities() {
+  const { data, error } = await supabaseClient
+    .from('facilities')
+    .select('*');
+
+  facilitiesData = data;
+
+  if (error) return;
+
+  data.forEach(place => {
+
+    if (place.type !== "clinic") return;
+    if (!place.latitude || !place.longitude) return;
+
+    L.circleMarker([place.latitude, place.longitude], {
+      color: "blue",
+      fillColor: "blue",
+      fillOpacity: 0.9,
+      radius: 6
+    })
+    .addTo(map)
+    .bindPopup(`<b>${place.name}</b><br>${place.city}`);
+  });
+}
+
+loadFacilities();
+
+function searchClinic() {
+  const query = document.getElementById("searchBox").value.toLowerCase();
+
+  const result = facilitiesData.find(place =>
+    place.name && place.name.toLowerCase().includes(query)
+  );
+
+  if (!result) return alert("Clinic not found");
+
+  map.setView([result.latitude, result.longitude], 14);
+
+  L.popup()
+    .setLatLng([result.latitude, result.longitude])
+    .setContent(`<b>${result.name}</b><br>${result.city}`)
+    .openOn(map);
+}
+</script>
+
+<script>
+const user = JSON.parse(localStorage.getItem("user"));
+const hospitalName = user?.hospital_name;
+
+// UI SWITCH
+function showSection(section) {
+  document.getElementById("viewSection").classList.add("hidden");
+  document.getElementById("requestSection").classList.add("hidden");
+
+  if (section === "view") {
+    document.getElementById("viewSection").classList.remove("hidden");
+    loadInventory();
+  }
+
+  if (section === "requests") {
+    document.getElementById("requestSection").classList.remove("hidden");
+    loadRequests();
+  }
+}
+
+
+// INVENTORY
+async function loadInventory() {
+
+  let hospital = hospitalName;
+
+  if (!hospital) return;
+
+  hospital = hospital.toLowerCase().split(" ")[0];
+
+  const { data } = await supabaseClient.from('inventory').select('*');
+
+  const filtered = data.filter(item =>
+    item.hospital_name?.toLowerCase().includes(hospital)
+  );
+
+  const div = document.getElementById("inventoryList");
+
+  if (!filtered.length) return div.innerHTML = "No inventory";
+
+  filtered.sort((a, b) => new Date(a.expiry_date) - new Date(b.expiry_date));
+
+  div.innerHTML = filtered.map(i => {
+
+    const days = (new Date(i.expiry_date) - new Date()) / (1000*60*60*24);
+
+    let bg = "bg-white/20";
+    if (days < 3) bg = "bg-red-500";
+    else if (days < 7) bg = "bg-yellow-400";
+
+    return `
+      <div class="mb-2 p-2 ${bg} rounded">
+        <b>${i.medicine_name}</b><br>
+        Qty: ${i.quantity_supplied}<br>
+        Exp: ${i.expiry_date}
+      </div>
+    `;
+  }).join('');
+}
+
+
+// 🤖 AI ENGINE (ONLY FIX APPLIED HERE)
+function runAIEngine(requests, inventory) {
+
+  return requests.map(req => {
+
+    let bestMatch = null;
+    let bestScore = -1;
+
+    inventory.forEach(item => {
+
+      if (
+        item.medicine_name?.toLowerCase() === req.medicine_name?.toLowerCase() &&
+        (
+          item.hospital_name?.toLowerCase().includes(req.to_hospital?.toLowerCase()) ||
+          req.to_hospital?.toLowerCase().includes(item.hospital_name?.toLowerCase())
+        )
+      ) {
+
+        const days = (new Date(item.expiry_date) - new Date()) / (1000*60*60*24);
+
+        let score = 0;
+
+        if (days < 3) score += 100;
+        else if (days < 7) score += 70;
+        else score += 30;
+
+        if (req.urgency === "high") score += 100;
+        else if (req.urgency === "medium") score += 60;
+        else score += 20;
+
+        if ((item.quantity_supplied || 0) >= req.quantity) score += 50;
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestMatch = item;
+        }
+      }
+
+    });
+
+    return { ...req, ai_match: bestMatch, ai_score: bestScore };
+  });
+}
+
+
+// REQUESTS
+async function loadRequests() {
+
+  const { data: requests } = await supabaseClient.from('requests').select('*');
+  const { data: inventory } = await supabaseClient.from('inventory').select('*');
+
+  const normalize = (n) => n?.toLowerCase().split(" ")[0];
+
+  const filtered = requests.filter(r =>
+    normalize(r.to_hospital) === normalize(hospitalName)
+  );
+
+  const aiResults = runAIEngine(filtered, inventory);
+  aiResults.sort((a,b)=>b.ai_score-a.ai_score);
+
+  const div = document.getElementById("requestList");
+
+  if (!aiResults.length) return div.innerHTML = "No requests";
+
+  div.innerHTML = aiResults.map(r => {
+
+  if (!r.ai_match) {
+    return `
+      <div class="mb-3 p-3 bg-red-500 rounded">
+        ❌ No Match Found<br>
+        ${r.medicine_name} (${r.quantity})<br>
+        ⚡ Urgency: ${r.urgency || "low"}
+      </div>
+    `;
+  }
+
+  const expiry = new Date(r.ai_match.expiry_date);
+  const today = new Date();
+  const days = Math.floor((expiry - today) / (1000*60*60*24));
+
+  // 🔥 PRIORITY LOGIC
+  let label = " Low Priority";
+  let color = "bg-green-400 text-black";
+
+  if (r.ai_score > 180) {
+    label = " Critical Priority";
+    color = "bg-red-500 text-white";
+  }
+  else if (r.ai_score > 140) {
+    label = "High Priority";
+    color = "bg-orange-400 text-black";
+  }
+  else if (r.ai_score > 100) {
+    label = " Medium Priority";
+    color = "bg-yellow-300 text-black";
+  }
+
+  let expiryText = " Stable";
+  if (days < 3) expiryText = " Expiring VERY soon";
+  else if (days < 7) expiryText = "Expiring soon";
+
+  return `
+    <div class="mb-3 p-3 ${color} rounded">
+
+      <b>${label}</b><br><br>
+
+       ${r.medicine_name}<br>
+       Requested: ${r.quantity}<br>
+       Urgency: ${r.urgency || "low"}<br><br>
+
+      Available: ${r.ai_match.quantity_supplied}<br>
+       Expiry: ${r.ai_match.expiry_date}<br>
+      ${expiryText}<br><br>
+
+       Score: ${r.ai_score}
+
+    </div>
+  `;
+}).join('');}
+
+</script>
+
+</body>
+</html>

@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Receiver Dashboard</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<style>
+body {
+  background: linear-gradient(135deg,#2563eb,#3b82f6);
+}
+.glass {
+  backdrop-filter: blur(20px);
+  background: rgba(255,255,255,0.15);
+}
+</style>
+</head>
+
+<body class="text-white">
+
+<div class="flex h-screen">
+
+  <!-- MAP -->
+  <div id="map" class="w-1/2"></div>
+
+  <!-- RIGHT PANEL -->
+  <div class="w-1/2 p-8 space-y-6">
+
+    <h1 class="text-3xl font-bold">Receiver Dashboard</h1>
+
+    <div class="flex gap-4">
+      <button onclick="showSection('inventory')" class="bg-white text-black px-4 py-2 rounded">Available Inventory</button>
+      <button onclick="showSection('requests')" class="bg-yellow-400 text-black px-4 py-2 rounded">My Requests</button>
+    </div>
+
+    <!-- INVENTORY -->
+    <div id="inventorySection" class="glass p-5 rounded-xl">
+      <h2 class="font-semibold mb-3">Available Inventory</h2>
+      <div id="inventoryList"></div>
+    </div>
+
+    <!-- REQUESTS -->
+    <div id="requestSection" class="glass p-5 rounded-xl hidden">
+      <h2 class="font-semibold mb-3">My Requests</h2>
+      <div id="requestList"></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- MAP -->
+<script>
+const map = L.map('map').setView([15.3173, 75.7139], 6);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+</script>
+
+<!-- SUPABASE -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+<script src="./supabaseClient.js"></script>
+
+<script>
+
+// SWITCH UI
+function showSection(section) {
+  document.getElementById("inventorySection").classList.add("hidden");
+  document.getElementById("requestSection").classList.add("hidden");
+
+  if (section === "inventory") {
+    document.getElementById("inventorySection").classList.remove("hidden");
+    loadInventory();
+  }
+
+  if (section === "requests") {
+    document.getElementById("requestSection").classList.remove("hidden");
+    loadRequests();
+  }
+}
+
+
+// 📦 LOAD INVENTORY FROM HOST
+async function loadInventory() {
+  const { data, error } = await supabaseClient
+    .from('inventory')
+    .select('*');
+
+  const div = document.getElementById("inventoryList");
+
+  if (error) {
+    div.innerHTML = "Error loading inventory";
+    return;
+  }
+
+  if (!data.length) {
+    div.innerHTML = "No inventory available";
+    return;
+  }
+
+  div.innerHTML = data.map(item => `
+    <div class="mb-3 p-3 bg-white/20 rounded">
+      <p><b>${item.item_name}</b></p>
+      <p>Qty: ${item.quantity}</p>
+      <button onclick="requestItem('${item.item_name}', ${item.quantity})"
+        class="mt-2 bg-green-400 text-black px-3 py-1 rounded">
+        Request
+      </button>
+    </div>
+  `).join('');
+}
+
+
+// 📩 SEND REQUEST
+async function requestItem(name, qty) {
+  const amount = prompt("Enter quantity needed:");
+
+  if (!amount) return;
+
+  const { error } = await supabaseClient
+    .from('requests')
+    .insert([
+      {
+        item_name: name,
+        quantity: Number(amount),
+        status: "pending"
+      }
+    ]);
+
+  if (error) {
+    alert("❌ Failed: " + error.message);
+  } else {
+    alert("✅ Request sent!");
+  }
+}
+
+
+// 📬 LOAD REQUESTS
+async function loadRequests() {
+  const { data, error } = await supabaseClient
+    .from('requests')
+    .select('*');
+
+  const div = document.getElementById("requestList");
+
+  if (error) {
+    div.innerHTML = "Error loading requests";
+    return;
+  }
+
+  if (!data.length) {
+    div.innerHTML = "No requests yet";
+    return;
+  }
+
+  div.innerHTML = data.map(r => `
+    <div class="mb-2 p-2 bg-white/20 rounded">
+      ${r.item_name} - ${r.quantity} (${r.status})
+    </div>
+  `).join('');
+}
+
+
+// LOAD DEFAULT
+loadInventory();
+
+</script>
+
+</body>
+</html>

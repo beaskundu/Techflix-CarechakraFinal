@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Pharmacy Dashboard</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+
+<style>
+body {
+  background: linear-gradient(135deg,#059669,#10b981);
+}
+.glass {
+  backdrop-filter: blur(20px);
+  background: rgba(255,255,255,0.15);
+}
+</style>
+</head>
+
+<body class="text-white flex items-center justify-center h-screen">
+
+<div class="w-[500px] glass p-6 rounded-xl space-y-4">
+
+  <h1 class="text-2xl font-bold text-center">Pharmacy Dashboard</h1>
+
+  <!-- 🔥 HOSPITAL DROPDOWN -->
+  <select id="hospital"
+    class="w-full p-2 rounded text-black">
+    <option>Loading hospitals...</option>
+  </select>
+
+  <!-- INPUTS -->
+  <input id="medicine" placeholder="Medicine Name"
+    class="w-full p-2 rounded text-black">
+
+  <input id="quantity" placeholder="Quantity"
+    class="w-full p-2 rounded text-black">
+
+  <input id="expiry" type="date"
+    class="w-full p-2 rounded text-black">
+
+  <!-- BUTTON -->
+  <button onclick="uploadInventory()"
+    class="bg-green-400 text-black w-full py-2 rounded">
+    Upload Inventory
+  </button>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+<script src="./supabaseClient.js"></script>
+
+<script>
+
+// 🔥 LOAD HOSPITALS FROM FACILITIES
+async function loadHospitals() {
+
+  const { data, error } = await supabaseClient
+    .from('facilities')
+    .select('name')
+    .eq('type', 'hospital');
+
+  const dropdown = document.getElementById("hospital");
+
+  if (error) {
+    dropdown.innerHTML = "<option>Error loading</option>";
+    return;
+  }
+
+  dropdown.innerHTML =
+    '<option value="">Select Hospital</option>' +
+    data.map(h =>
+      `<option value="${h.name}">${h.name}</option>`
+    ).join('');
+}
+
+
+// 🔥 UPLOAD INVENTORY
+async function uploadInventory() {
+
+  const hospital = document.getElementById("hospital").value;
+  const medicine = document.getElementById("medicine").value;
+  const quantity = document.getElementById("quantity").value;
+  const expiry = document.getElementById("expiry").value;
+
+  if (!hospital || !medicine || !quantity) {
+    alert("Fill all fields");
+    return;
+  }
+
+  const { error } = await supabaseClient
+    .from('inventory')
+    .insert([{
+      hospital_name: hospital,
+      medicine_name: medicine,
+      quantity_supplied: Number(quantity),
+      expiry_date: expiry || null
+      // ❌ status removed
+    }]);
+
+  if (error) {
+    alert("Error: " + error.message);
+  } else {
+    alert("Inventory uploaded!");
+  }
+}
+// 🔥 LOAD ON START
+window.onload = loadHospitals;
+
+</script>
+
+</body>
+</html>

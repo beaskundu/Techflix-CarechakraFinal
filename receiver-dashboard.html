@@ -1,0 +1,244 @@
+<!-- ONLY CHANGES ARE MARKED 🔥 -->
+<!DOCTYPE html>
+<html>
+<head>
+<title>Receiver Dashboard</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<style>
+body {
+  background: linear-gradient(135deg,#2563eb,#3b82f6);
+}
+.glass {
+  backdrop-filter: blur(20px);
+  background: rgba(255,255,255,0.15);
+}
+</style>
+</head>
+
+<body class="text-white">
+
+<div class="flex h-screen">
+
+  <div id="map" class="w-1/2"></div>
+
+  <div class="w-1/2 p-8 space-y-6">
+
+    <h1 class="text-3xl font-bold">Receiver Dashboard</h1>
+
+    <input id="searchBox" placeholder="Search hospital..."
+      class="w-full p-2 rounded text-black mb-3">
+
+    <button onclick="searchHospital()"
+      class="bg-blue-400 text-black px-4 py-2 rounded w-full mb-3">
+      Search
+    </button>
+
+    <div class="glass p-5 rounded-xl">
+      <h2 class="font-semibold mb-3">Hospital Inventory</h2>
+      <div id="inventoryList">Select hospital from dropdown</div>
+    </div>
+
+    <div class="glass p-5 rounded-xl">
+      <h2 class="font-semibold mb-3">Request Medicine</h2>
+
+      <select id="medicineSelect"
+        class="w-full p-2 mb-2 rounded text-black">
+        <option>Loading hospitals...</option>
+      </select>
+
+      <input id="qty" placeholder="Quantity"
+        class="w-full p-2 mb-2 rounded text-black">
+
+      <!-- 🔥 NEW URGENCY DROPDOWN -->
+      <select id="urgency" class="w-full p-2 mb-2 rounded text-black">
+        <option value="low">Low</option>
+        <option value="medium">Medium</option>
+        <option value="high">High</option>
+      </select>
+
+      <button onclick="sendRequest()"
+        class="bg-green-400 text-black px-4 py-2 rounded w-full">
+        Send Request
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+<script src="./supabaseClient.js"></script>
+
+<script>
+const map = L.map('map').setView([15.3173, 75.7139], 6);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+let facilitiesData = [];
+let selectedHospital = null;
+
+
+// MAP
+async function loadFacilities() {
+  const { data } = await supabaseClient.from('facilities').select('*');
+  facilitiesData = data;
+
+  data.forEach(place => {
+    if (place.type !== "hospital") return;
+    if (!place.latitude || !place.longitude) return;
+
+    L.circleMarker([place.latitude, place.longitude], {
+      color: "red",
+      fillColor: "red",
+      fillOpacity: 0.9,
+      radius: 7
+    })
+    .addTo(map)
+    .bindPopup(`<b>${place.name}</b><br>${place.city}`)
+    .on('click', () => loadInventory(place.name));
+  });
+}
+loadFacilities();
+
+
+// SEARCH
+function searchHospital() {
+  const query = document.getElementById("searchBox").value.toLowerCase();
+
+  const result = facilitiesData.find(place =>
+    place.name && place.name.toLowerCase().includes(query)
+  );
+
+  if (!result) return alert("Hospital not found");
+
+  map.setView([result.latitude, result.longitude], 14);
+  loadInventory(result.name);
+}
+
+
+// DROPDOWN
+async function loadHospitalDropdown() {
+
+  const { data } = await supabaseClient
+    .from('inventory')
+    .select('hospital_name');
+
+  const dropdown = document.getElementById("medicineSelect");
+
+  const hospitals = [...new Set(
+    data.map(i => i.hospital_name).filter(Boolean)
+  )];
+
+  dropdown.innerHTML =
+    '<option value="">Select Hospital</option>' +
+    hospitals.map(h => `<option value="${h}">${h}</option>`).join('');
+
+  dropdown.onchange = function () {
+    if (!selectedHospital) {
+      selectedHospital = this.value;
+      loadInventoryFromDropdown(selectedHospital);
+    }
+  };
+}
+
+
+// LOAD INVENTORY FROM DROPDOWN
+async function loadInventoryFromDropdown(hospitalName) {
+
+  const { data } = await supabaseClient.from('inventory').select('*');
+
+  const filtered = data.filter(i =>
+    i.hospital_name === hospitalName
+  );
+
+  const div = document.getElementById("inventoryList");
+
+  if (!filtered.length) {
+    div.innerHTML = "No inventory available";
+    return;
+  }
+
+  div.innerHTML = filtered.map(i =>
+    `<div class="mb-2 p-2 bg-white/20 rounded">
+      ${i.medicine_name} - ${i.quantity_supplied} <!-- 🔥 FIXED -->
+    </div>`
+  ).join('');
+
+  const dropdown = document.getElementById("medicineSelect");
+
+  dropdown.innerHTML =
+    '<option value="">Select Medicine</option>' +
+    filtered.map(i =>
+      `<option value="${i.medicine_name}">
+        ${i.medicine_name}
+      </option>`
+    ).join('');
+}
+
+
+// MAP CLICK INVENTORY
+async function loadInventory(hospitalName) {
+
+  selectedHospital = hospitalName;
+
+  const { data } = await supabaseClient.from('inventory').select('*');
+
+  const filtered = data.filter(i =>
+    i.hospital_name?.toLowerCase().includes(hospitalName.toLowerCase())
+  );
+
+  const div = document.getElementById("inventoryList");
+
+  if (!filtered.length) {
+    div.innerHTML = "No inventory available";
+    return;
+  }
+
+  div.innerHTML = filtered.map(i =>
+    `<div class="mb-2 p-2 bg-white/20 rounded">
+      ${i.medicine_name} - ${i.quantity_supplied} <!-- 🔥 FIXED -->
+    </div>`
+  ).join('');
+}
+
+
+// SEND REQUEST
+async function sendRequest() {
+
+  const user = JSON.parse(localStorage.getItem("user"));
+  const fromHospital = user?.hospital_name;
+
+  const medicine = document.getElementById("medicineSelect").value;
+  const qty = document.getElementById("qty").value;
+  const urgency = document.getElementById("urgency").value; // 🔥 NEW
+
+  if (!selectedHospital) return alert("Select hospital first");
+  if (!medicine || !qty) return alert("Fill all fields");
+
+  const { error } = await supabaseClient
+    .from('requests')
+    .insert([{
+      from_hospital: fromHospital,
+      to_hospital: selectedHospital,
+      medicine_name: medicine,
+      quantity: Number(qty),
+      urgency: urgency, // 🔥 IMPORTANT
+      status: "pending"
+    }]);
+
+  if (error) alert(error.message);
+  else alert("Request sent!");
+}
+
+
+// INIT
+window.onload = loadHospitalDropdown;
+
+</script>
+
+</body>
+</html>

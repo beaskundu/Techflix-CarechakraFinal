@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Care-Chakra</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<style>
+body {
+  font-family: 'Poppins', sans-serif;
+  scroll-behavior: smooth;
+  margin: 0;
+
+}
+
+/* NAVBAR */
+.navbar {
+  backdrop-filter: blur(10px);
+  background: rgba(255,255,255,0.9);
+  height: 64px;
+  border-bottom: 1px solid #eee;
+}
+
+/* HERO */
+.hero {
+  background: url('BACKGROUND.jpeg') center 18%/cover no-repeat;
+  min-height: calc(100vh - 64px);
+  padding-top: 64px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(255,255,255,0.35);
+  z-index: 1;
+}
+
+#particles {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+
+.hero-content {
+  position: relative;
+  z-index: 3;
+}
+
+/* CARD */
+.card {
+  transition: 0.25s ease;
+}
+.card:hover {
+  transform: translateY(-6px);
+  box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+}
+
+/* BUTTON */
+.btn {
+  transition: 0.25s ease;
+}
+.btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 15px rgba(0,0,0,0.15);
+}
+
+/* HOW */
+.step-box {
+  opacity: 0;
+  transform: translateY(40px);
+  animation: fadeUp 0.8s ease forwards;
+}
+.step-box:nth-child(1){animation-delay:.1s;}
+.step-box:nth-child(2){animation-delay:.3s;}
+.step-box:nth-child(3){animation-delay:.5s;}
+.step-box:nth-child(4){animation-delay:.7s;}
+.step-box:nth-child(5){animation-delay:.9s;}
+
+@keyframes fadeUp {
+  to { opacity:1; transform:translateY(0); }
+}
+
+.circle {
+  width:60px;
+  height:60px;
+  margin:auto;
+  margin-bottom:10px;
+  border-radius:50%;
+  background:linear-gradient(to right,#7c3aed,#ec4899);
+  color:white;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-weight:bold;
+  box-shadow:0 10px 20px rgba(124,58,237,0.3);
+}
+
+/* MAP */
+#map {
+  height: 100%;
+  width: 100%;
+  filter: saturate(1.1) contrast(1.05);
+}
+</style>
+</head>
+
+<body class="text-gray-900">
+
+<!-- NAVBAR -->
+<nav class="navbar fixed w-full flex justify-between items-center px-10 z-50">
+  <img src="logofinal.jpeg" class="w-28">
+
+  <div class="hidden md:flex gap-8">
+    <a href="#home">Home</a>
+    <a href="#roles">Access</a>
+    <a href="#how">How It Works</a>
+    <a href="#contact">Contact</a>
+  </div>
+
+  <a href="#roles">
+    <button class="btn px-6 py-2 bg-gradient-to-r from-purple-500 to-pink-500 text-white rounded-full">
+      Get Started
+    </button>
+  </a>
+</nav>
+
+<!-- HERO -->
+<section id="home" class="hero">
+  <canvas id="particles"></canvas>
+
+  <div class="hero-content max-w-3xl">
+    <h1 class="text-5xl font-bold">
+      JO BACH JAYE,<br>
+      <span class="text-purple-600">KISI AUR KO BACHAYE</span>
+    </h1>
+    <h2 class="mt-4 text-2xl">Prevent Medical Waste.</h2>
+    <p class="mt-4 text-gray-700">
+      AI-powered redistribution of medical supplies.
+    </p>
+  </div>
+</section>
+
+<!-- ROLES -->
+<section id="roles" class="py-24 px-10 text-center bg-gray-100">
+  <h2 class="text-3xl font-bold mb-4">Access Care-Chakra</h2>
+
+  <div class="grid md:grid-cols-3 gap-8 max-w-6xl mx-auto">
+
+    <div class="card bg-white p-8 rounded-xl shadow">
+      <h3 class="font-semibold">Pharmacy</h3>
+      <p class="text-sm text-gray-600">Verify medicines and prevent fraud.</p>
+      <button onclick="goLogin('pharmacy')" class="btn bg-purple-600 text-white px-5 py-2 mt-4 rounded-full">Login</button>
+    </div>
+
+    <div class="card bg-white p-8 rounded-xl shadow">
+      <h3 class="font-semibold">Host Hospital</h3>
+      <p class="text-sm text-gray-600">Upload surplus inventory.</p>
+      <button onclick="goLogin('host')" class="btn bg-green-500 text-white px-5 py-2 mt-4 rounded-full">Login</button>
+    </div>
+
+    <div class="card bg-white p-8 rounded-xl shadow">
+      <h3 class="font-semibold">Reciever clinic</h3>
+      <p class="text-sm text-gray-600">Request needed supplies.</p>
+      <button onclick="goLogin('receiver')" class="btn bg-blue-500 text-white px-5 py-2 mt-4 rounded-full">Login</button>
+    </div>
+
+    <div class="md:col-span-3 flex justify-center gap-8">
+      <div class="card bg-white p-8 rounded-xl shadow w-[280px]">
+        <h3 class="font-semibold">Delivery Partner</h3>
+        <p class="text-sm text-gray-600">Handles logistics delivery.</p>
+        <button onclick="goLogin('delivery')" class="btn bg-orange-500 text-white px-5 py-2 mt-4 rounded-full">Login</button>
+      </div>
+
+      <div class="card bg-white p-8 rounded-xl shadow w-[280px]">
+        <h3 class="font-semibold">NGO</h3>
+        <p class="text-sm text-gray-600">Coordinates operations.</p>
+        <button onclick="goLogin('ngo')" class="btn bg-gray-800 text-white px-5 py-2 mt-4 rounded-full">Login</button>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- 🔥 ONLY ADD THIS SCRIPT -->
+<script>
+function goLogin(role) {
+  window.location.href = `login.html?role=${role}`;
+}
+</script>
+
+<!-- HOW -->
+<section id="how" class="py-24 px-10 text-center bg-white">
+  <h2 class="text-3xl font-bold mb-4">How It Works</h2>
+
+  <div class="relative max-w-6xl mx-auto">
+    <div class="hidden md:block absolute top-8 left-0 right-0 h-1 bg-gradient-to-r from-purple-400 to-pink-400 opacity-30"></div>
+
+    <div class="grid md:grid-cols-5 gap-10">
+      <div class="step-box"><div class="circle">1</div>Upload</div>
+      <div class="step-box"><div class="circle">2</div>AI Detection</div>
+      <div class="step-box"><div class="circle">3</div>Request</div>
+      <div class="step-box"><div class="circle">4</div>Match</div>
+      <div class="step-box"><div class="circle">5</div>Deliver</div>
+    </div>
+  </div>
+</section>
+
+<!-- CONTACT -->
+<section id="contact" class="relative h-screen overflow-hidden">
+
+  <!-- ✅ TITLE (NOW OUTSIDE MAP) -->
+  <h2 class="text-3xl font-bold text-center mb-10 z-20 relative">
+    Live Network
+  </h2>
+
+    <!-- MAP FULL BLEED -->
+    <div class="relative w-full h-screen">
+  <div id="map" class="absolute inset-0 w-full h-full z-0"></div>
+</div>
+
+    <!-- ✅ SOFTER TOP FADE -->
+    <div class="absolute top-0 left-0 w-full h-24 bg-gradient-to-b from-white/40 via-white/10 to-transparent z-10 pointer-events-none"></div>
+
+    <!-- ✅ SOFTER BOTTOM FADE -->
+    <div class="absolute bottom-0 left-0 w-full h-16 bg-gradient-to-t from-white/30 via-white/5 to-transparent z-10 pointer-events-none"></div>
+
+    <!-- 🧊 CONTACT CARD (UNCHANGED POSITION & STYLE) -->
+    <div class="absolute left-10 top-1/2 -translate-y-1/2 z-20">
+
+      <div class="backdrop-blur-lg bg-white/40 shadow-2xl rounded-2xl p-6 w-[320px] border border-white/50">
+
+        <h3 class="text-lg font-semibold mb-4 text-gray-900">
+          Contact Information
+        </h3>
+
+        <div class="space-y-4 text-sm text-gray-800">
+
+          <div>
+            <p class="text-gray-500 text-xs">Email</p>
+            <p>carechakra.support@gmail.com</p>
+          </div>
+
+          <div>
+            <p class="text-gray-500 text-xs">Phone</p>
+            <p>+91 98765 43210</p>
+          </div>
+
+          <div>
+            <p class="text-gray-500 text-xs">Landline</p>
+            <p>080-2345 6789</p>
+          </div>
+
+          <div>
+            <p class="text-gray-500 text-xs">Location</p>
+            <p>Bengaluru, Karnataka</p>
+          </div>
+
+          <div>
+            <p class="text-gray-500 text-xs">Address</p>
+            <p>
+              CareChakra HQ, 5th Floor,<br>
+              HealthTech Tower, Indiranagar,<br>
+              Bengaluru, Karnataka, India
+            </p>
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+</section>
+<!-- MAP -->
+<script>
+const map = L.map('map').setView([15.3173, 75.7139], 6);
+
+// TILE
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© OpenStreetMap'
+}).addTo(map);
+
+// 🟣 HOSPITALS (EXPANDED)
+const hospitals = [
+  {name:"Bangalore Hospital", coords:[12.9716,77.5946]},
+  {name:"Manipal Hospital", coords:[12.9352,77.6245]},
+  {name:"Apollo Hospital Bangalore", coords:[12.9166,77.6101]},
+  {name:"Mysore Medical College", coords:[12.2958,76.6394]},
+  {name:"Hubli District Hospital", coords:[15.3647,75.1240]},
+  {name:"Belagavi General Hospital", coords:[15.8497,74.4977]},
+  {name:"Davangere Hospital", coords:[14.4644,75.9218]},
+  {name:"Shimoga Hospital", coords:[13.9299,75.5681]},
+  {name:"Kalaburagi Hospital", coords:[17.3297,76.8343]},
+  {name:"Ballari Government Hospital", coords:[15.1394,76.9214]},
+  {name:"Kolar Hospital", coords:[13.1367,78.1291]},
+  {name:"Mandya General Hospital", coords:[12.5223,76.8970]}
+];
+
+// 🔵 CLINICS (EXPANDED)
+const clinics = [
+  {name:"Tumkur Clinic", coords:[13.3409,77.1010]},
+  {name:"Udupi Rural Clinic", coords:[13.3409,74.7421]},
+  {name:"Chitradurga Clinic", coords:[14.2254,76.3980]},
+  {name:"Mandya Health Center", coords:[12.5223,76.8970]},
+  {name:"Hassan Clinic", coords:[13.0072,76.0960]},
+  {name:"Raichur Clinic", coords:[16.2076,77.3463]},
+  {name:"Bidar Clinic", coords:[17.9133,77.5301]},
+  {name:"Bagalkot Clinic", coords:[16.1867,75.6961]},
+  {name:"Karwar Clinic", coords:[14.8136,74.1290]},
+  {name:"Chikkamagaluru Clinic", coords:[13.3153,75.7754]},
+  {name:"Kodagu Clinic", coords:[12.4244,75.7382]}
+];
+
+// ADD HOSPITALS
+hospitals.forEach(h => {
+  L.circleMarker(h.coords, {
+    color: 'purple',
+    fillColor: 'purple',
+    fillOpacity: 0.9,
+    radius: 7
+  })
+  .addTo(map)
+  .bindPopup(`<b>${h.name}</b><br>Hospital`);
+});
+
+// ADD CLINICS
+clinics.forEach(c => {
+  L.circleMarker(c.coords, {
+    color: 'blue',
+    fillColor: 'blue',
+    fillOpacity: 0.9,
+    radius: 7
+  })
+  .addTo(map)
+  .bindPopup(`<b>${c.name}</b><br>Clinic`);
+});
+</script>
+<!-- PARTICLES -->
+<script>
+const canvas = document.getElementById("particles");
+const ctx = canvas.getContext("2d");
+
+// ✅ FIX: make canvas always match screen
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = document.querySelector('.hero').offsetHeight;
+}
+resizeCanvas();
+window.addEventListener("resize", resizeCanvas);
+
+// PARTICLES
+let particles = [];
+
+for (let i = 0; i < 120; i++) {
+  particles.push({
+    x: Math.random() * canvas.width,
+    y: Math.random() * canvas.height,
+    r: Math.random() * 2 + 1,
+    dx: (Math.random() - 0.5) * 0.7,
+    dy: (Math.random() - 0.5) * 0.7
+  });
+}
+
+function animate() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  particles.forEach(p => {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(124,58,237,0.85)";
+    ctx.fill();
+
+    p.x += p.dx;
+    p.y += p.dy;
+
+    // bounce inside hero only
+    if (p.x <= 0 || p.x >= canvas.width) p.dx *= -1;
+    if (p.y <= 0 || p.y >= canvas.height) p.dy *= -1;
+  });
+
+  requestAnimationFrame(animate);
+}
+
+animate();
+</script>
+<script>
+function goLogin(role) {
+  window.location.href = "login.html?role=" + role;
+}
+</script>
+</body>
+</html>

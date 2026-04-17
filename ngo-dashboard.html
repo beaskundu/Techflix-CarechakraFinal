@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>NGO Dashboard</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<style>
+body {
+  background: linear-gradient(135deg,#111827,#374151);
+}
+.glass {
+  backdrop-filter: blur(20px);
+  background: rgba(255,255,255,0.15);
+}
+</style>
+</head>
+
+<body class="text-white">
+
+<div class="flex h-screen">
+
+  <!-- MAP -->
+  <div id="map" class="w-1/2"></div>
+
+  <!-- RIGHT PANEL -->
+  <div class="w-1/2 p-8 space-y-6">
+
+    <h1 class="text-3xl font-bold">NGO Dashboard</h1>
+
+    <div class="flex gap-4">
+      <button onclick="showSection('clinics')" class="bg-blue-400 text-black px-4 py-2 rounded">
+        Clinics to Sponsor
+      </button>
+
+      <button onclick="showSection('transport')" class="bg-green-400 text-black px-4 py-2 rounded">
+        Arrange Transport
+      </button>
+    </div>
+
+    <!-- CLINICS -->
+    <div id="clinicsSection" class="glass p-5 rounded-xl">
+      <h2 class="font-semibold mb-3">Clinics Needing Support</h2>
+      <div id="clinicList">Loading...</div>
+    </div>
+
+    <!-- TRANSPORT -->
+    <div id="transportSection" class="glass p-5 rounded-xl hidden">
+      <h2 class="font-semibold mb-3">Transport Connections</h2>
+      <div id="transportList">Loading...</div>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+<script src="./supabaseClient.js"></script>
+
+<script>
+const map = L.map('map').setView([15.3173, 75.7139], 6);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+let hospitals = [];
+let clinics = [];
+
+
+// 🔥 LOAD FACILITIES
+async function loadFacilities() {
+
+  const { data } = await supabaseClient
+    .from('facilities')
+    .select('*');
+
+  hospitals = data.filter(f => f.type === "hospital");
+  clinics = data.filter(f => f.type === "clinic");
+
+  // 🔴 HOSPITALS
+  hospitals.forEach(h => {
+    if (!h.latitude || !h.longitude) return;
+
+    L.circleMarker([h.latitude, h.longitude], {
+      color: "red",
+      fillColor: "red",
+      fillOpacity: 0.9,
+      radius: 7
+    })
+    .addTo(map)
+    .bindPopup(`<b>${h.name}</b><br>Hospital`);
+  });
+
+  // 🔵 CLINICS
+  clinics.forEach(c => {
+    if (!c.latitude || !c.longitude) return;
+
+    L.circleMarker([c.latitude, c.longitude], {
+      color: "blue",
+      fillColor: "blue",
+      fillOpacity: 0.9,
+      radius: 7
+    })
+    .addTo(map)
+    .bindPopup(`<b>${c.name}</b><br>Clinic`);
+  });
+
+  connectNearest();
+  loadClinicList();
+}
+
+loadFacilities();
+
+
+// 🔥 CONNECT NEAREST (LINES)
+function connectNearest() {
+
+  clinics.forEach(clinic => {
+
+    let nearest = null;
+    let minDist = Infinity;
+
+    hospitals.forEach(hospital => {
+
+      const dist = Math.sqrt(
+        Math.pow(clinic.latitude - hospital.latitude, 2) +
+        Math.pow(clinic.longitude - hospital.longitude, 2)
+      );
+
+      if (dist < minDist) {
+        minDist = dist;
+        nearest = hospital;
+      }
+    });
+
+    if (nearest) {
+      L.polyline([
+        [clinic.latitude, clinic.longitude],
+        [nearest.latitude, nearest.longitude]
+      ], {
+        color: "white",
+        opacity: 0.5,
+        dashArray: "5,5"
+      }).addTo(map);
+    }
+
+  });
+}
+
+
+// 🔥 CLINIC LIST
+function loadClinicList() {
+
+  const div = document.getElementById("clinicList");
+
+  div.innerHTML = clinics.map(c => `
+    <div class="mb-2 p-2 bg-white/20 rounded">
+      ${c.name}<br>
+      <button class="bg-blue-500 px-2 py-1 rounded mt-1">
+        Sponsor
+      </button>
+    </div>
+  `).join('');
+}
+
+
+// 🔥 TRANSPORT LIST
+function loadTransport() {
+
+  const div = document.getElementById("transportList");
+
+  div.innerHTML = clinics.map(c => `
+    <div class="mb-2 p-2 bg-white/20 rounded">
+      ${c.name} → nearest hospital<br>
+      <button class="bg-green-500 px-2 py-1 rounded mt-1">
+        Arrange Pickup
+      </button>
+    </div>
+  `).join('');
+}
+
+
+// UI SWITCH
+function showSection(section) {
+
+  document.getElementById("clinicsSection").classList.add("hidden");
+  document.getElementById("transportSection").classList.add("hidden");
+
+  if (section === "clinics") {
+    document.getElementById("clinicsSection").classList.remove("hidden");
+  }
+
+  if (section === "transport") {
+    document.getElementById("transportSection").classList.remove("hidden");
+    loadTransport();
+  }
+}
+
+</script>
+
+</body>
+</html>

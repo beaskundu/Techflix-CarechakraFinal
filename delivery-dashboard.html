@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Delivery Dashboard</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<style>
+body {
+  background: linear-gradient(135deg,#ea580c,#f97316);
+}
+.glass {
+  backdrop-filter: blur(20px);
+  background: rgba(255,255,255,0.15);
+}
+</style>
+</head>
+
+<body class="text-white">
+
+<div class="flex h-screen">
+
+  <!-- MAP -->
+  <div id="map" class="w-1/2"></div>
+
+  <!-- RIGHT PANEL -->
+  <div class="w-1/2 p-8 space-y-6">
+
+    <h1 class="text-3xl font-bold">Delivery Dashboard</h1>
+
+    <div class="flex gap-4">
+      <button onclick="showSection('tasks')" class="bg-white text-black px-4 py-2 rounded">
+        Active Deliveries
+      </button>
+
+      <button onclick="showSection('routes')" class="bg-green-400 text-black px-4 py-2 rounded">
+        Routes
+      </button>
+    </div>
+
+    <!-- TASKS -->
+    <div id="tasksSection" class="glass p-5 rounded-xl">
+      <h2 class="font-semibold mb-3">Assigned Deliveries</h2>
+      <div id="taskList">Loading...</div>
+    </div>
+
+    <!-- ROUTES -->
+    <div id="routesSection" class="glass p-5 rounded-xl hidden">
+      <h2 class="font-semibold mb-3">Route Overview</h2>
+      <div id="routeList">Loading...</div>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+<script src="./supabaseClient.js"></script>
+
+<script>
+const map = L.map('map').setView([15.3173, 75.7139], 6);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+let facilities = [];
+let requests = [];
+
+
+// 🔥 LOAD EVERYTHING
+async function init() {
+
+  const { data:fac } = await supabaseClient.from('facilities').select('*');
+  const { data:req } = await supabaseClient.from('requests').select('*');
+
+  facilities = fac;
+  requests = req;
+
+  plotMap();
+  loadTasks();
+}
+
+init();
+
+
+// 🔥 MAP
+function plotMap() {
+
+  const hospitals = facilities.filter(f => f.type === "hospital");
+  const clinics = facilities.filter(f => f.type === "clinic");
+
+  // 🔴 Hospitals
+  hospitals.forEach(h => {
+    if (!h.latitude) return;
+
+    L.circleMarker([h.latitude, h.longitude], {
+      color: "red",
+      fillColor: "red",
+      fillOpacity: 0.9,
+      radius: 7
+    }).addTo(map).bindPopup(h.name);
+  });
+
+  // 🔵 Clinics
+  clinics.forEach(c => {
+    if (!c.latitude) return;
+
+    L.circleMarker([c.latitude, c.longitude], {
+      color: "blue",
+      fillColor: "blue",
+      fillOpacity: 0.9,
+      radius: 7
+    }).addTo(map).bindPopup(c.name);
+  });
+
+  // 🟢 ROUTES
+  requests.forEach(r => {
+
+    if (r.status !== "approved") return;
+
+    const from = facilities.find(f => f.name === r.to_hospital);
+    const to = facilities.find(f => f.name === r.from_hospital);
+
+    if (!from || !to) return;
+
+    L.polyline([
+      [from.latitude, from.longitude],
+      [to.latitude, to.longitude]
+    ], {
+      color: "lime",
+      weight: 3
+    }).addTo(map);
+
+  });
+
+}
+
+
+// 🔥 TASK LIST
+function loadTasks() {
+
+  const div = document.getElementById("taskList");
+
+  const approved = requests.filter(r => r.status === "approved");
+
+  if (!approved.length) {
+    div.innerHTML = "No deliveries yet";
+    return;
+  }
+
+  div.innerHTML = approved.map(r => `
+    <div class="mb-3 p-3 bg-white/20 rounded">
+
+      <b>${r.medicine_name}</b><br>
+      From: ${r.to_hospital}<br>
+      To: ${r.from_hospital}<br><br>
+
+      <button onclick="markDelivered('${r.id}')"
+        class="bg-green-500 px-3 py-1 rounded">
+        Mark Delivered
+      </button>
+
+    </div>
+  `).join('');
+}
+
+
+// 🔥 MARK DELIVERED
+async function markDelivered(id) {
+
+  const { error } = await supabaseClient
+    .from('requests')
+    .update({ status: "delivered" })
+    .eq('id', id);
+
+  if (error) {
+    alert(error.message);
+  } else {
+    alert("Delivered!");
+    location.reload();
+  }
+}
+
+
+// 🔥 ROUTES PANEL
+function loadRoutes() {
+
+  const div = document.getElementById("routeList");
+
+  const approved = requests.filter(r => r.status === "approved");
+
+  div.innerHTML = approved.map(r => `
+    <div class="mb-2 p-2 bg-white/20 rounded">
+      ${r.to_hospital} → ${r.from_hospital}
+    </div>
+  `).join('');
+}
+
+
+// UI SWITCH
+function showSection(section) {
+
+  document.getElementById("tasksSection").classList.add("hidden");
+  document.getElementById("routesSection").classList.add("hidden");
+
+  if (section === "tasks") {
+    document.getElementById("tasksSection").classList.remove("hidden");
+  }
+
+  if (section === "routes") {
+    document.getElementById("routesSection").classList.remove("hidden");
+    loadRoutes();
+  }
+}
+
+</script>
+
+</body>
+</html>
